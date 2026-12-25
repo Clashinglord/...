@@ -649,3 +649,155 @@ export function getRandomColor() {
 }
 
 export default botConfig;
+
+const {
+  SlashCommandBuilder,
+  EmbedBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  MessageFlags,
+} = require("discord.js");
+
+const OWNER_IDS = (process.env.OWNER_IDS || "")
+  .split(",")
+  .map(id => id.trim())
+  .filter(Boolean);
+
+function isOwner(userId, client) {
+  const owners = new Set(OWNER_IDS);
+  const extra = client?.config?.ownerIds ||
+                client?.config?.owners || [];
+
+  for (const id of Array.isArray(extra) ? extra : [extra]) {
+    if (id) owners.add(String(id));
+  }
+
+  return owners.has(userId);
+}
+
+function createEmbed() {
+  return new EmbedBuilder()
+    .setColor(0xed4245)
+    .setTitle("📢 NOTA's - Auto Adv")
+    .setDescription([
+      "━━━━━━━━━━━━━━━━━━━━━━",
+      "**Access** — ❌ No access — use `/redeemkey`",
+      "**Tokens** — 0 total · 0 running",
+      "**Peak mode** — OFF",
+      "Add a token to start.",
+      "━━━━━━━━━━━━━━━━━━━━━━",
+      "🔴 **Stopped** · Only you can see this panel"
+    ].join("\n"));
+}
+
+function createRows() {
+  const btn = (label, emoji, id, style = ButtonStyle.Secondary) =>
+    new ButtonBuilder()
+      .setCustomId(`panel:${id}`)
+      .setLabel(label)
+      .setEmoji(emoji)
+      .setStyle(style);
+
+  return [
+    new ActionRowBuilder().addComponents(
+      btn("Set Ad", "📝", "set_ad", ButtonStyle.Primary),
+      btn("Edit Ad", "✏️", "edit_ad"),
+      btn("Add Channel", "📢", "add_channel", ButtonStyle.Primary),
+      btn("Edit Channels", "🗂️", "edit_channels"),
+      btn("Set Delay", "⏱️", "set_delay")
+    ),
+
+    new ActionRowBuilder().addComponents(
+      btn("Auto Reply", "💬", "auto_reply", ButtonStyle.Primary),
+      btn("Delay Mode", "⚡", "delay_mode"),
+      btn("Peak Mode", "🌙", "peak_mode")
+    ),
+
+    new ActionRowBuilder().addComponents(
+      btn("Start", "🚀", "start", ButtonStyle.Success),
+      btn("Stop", "⏹️", "stop", ButtonStyle.Danger),
+      btn("Refresh", "🔄", "refresh")
+    ),
+
+    new ActionRowBuilder().addComponents(
+      btn("Start All", "▶️", "start_all", ButtonStyle.Success),
+      btn("Stop All", "⏸️", "stop_all", ButtonStyle.Danger)
+    ),
+
+    new ActionRowBuilder().addComponents(
+      btn("Add Token", "🔑", "add_token", ButtonStyle.Primary),
+      btn("Edit Token", "✏️", "edit_token"),
+      btn("Remove Token", "🗑️", "remove_token", ButtonStyle.Danger)
+    )
+  ];
+}
+
+module.exports = {
+  data: new SlashCommandBuilder()
+    .setName("panel")
+    .setDescription("Open the Auto Adv control panel"),
+
+  async execute(interaction) {
+    if (!isOwner(interaction.user.id, interaction.client)) {
+      return interaction.reply({
+        content: "❌ You are not authorized to use this panel.",
+        flags: MessageFlags.Ephemeral
+      });
+    }
+
+    const message = await interaction.reply({
+      embeds: [createEmbed()],
+      components: createRows(),
+      flags: MessageFlags.Ephemeral,
+      fetchReply: true
+    });
+
+    const collector = message.createMessageComponentCollector({
+      time: 15 * 60 * 1000,
+      filter: i =>
+        i.user.id === interaction.user.id &&
+        i.customId.startsWith("panel:")
+    });
+
+    collector.on("collect", async i => {
+      const action = i.customId.replace("panel:", "");
+
+      if (action === "refresh") {
+        return i.update({
+          embeds: [createEmbed()],
+          components: createRows()
+        });
+      }
+
+      const names = {
+        set_ad: "Set Ad",
+        edit_ad: "Edit Ad",
+        add_channel: "Add Channel",
+        edit_channels: "Edit Channels",
+        set_delay: "Set Delay",
+        auto_reply: "Auto Reply",
+        delay_mode: "Delay Mode",
+        peak_mode: "Peak Mode",
+        start: "Start",
+        stop: "Stop",
+        start_all: "Start All",
+        stop_all: "Stop All",
+        add_token: "Add Token",
+        edit_token: "Edit Token",
+        remove_token: "Remove Token"
+      };
+
+      await i.reply({
+        content: `**${names[action] || "Action"}** functionality will be added next.`,
+        flags: MessageFlags.Ephemeral
+      });
+    });
+
+    collector.on("end", async () => {
+      try {
+        await interaction.editReply({ components: [] });
+      } catch {}
+    });
+  }
+};
